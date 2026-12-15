@@ -430,8 +430,8 @@ begin
     if LinuxLegacy then Processor.SetParamNameData('--compiler',ExtractFilePath(FCompiler)+'fpccompat.sh');
 
     Processor.SetParamNameData('--build-ide','-dKeepInstalledPackages '+localoptions);
-    //Processor.SetParamNameData('--build-ide','"'+FLazarusCompilerOptions+'"');
-    //Processor.SetParamNameData('--build-mode','"Normal IDE"');
+    //Processor.SetParamNameData('--build-ide',FLazarusCompilerOptions);
+    //Processor.SetParamNameData('--build-mode','Normal IDE');
 
     Infoln(infotext+'Running lazbuild to get IDE with user-specified packages', etInfo);
     try

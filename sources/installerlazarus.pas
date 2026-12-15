@@ -1074,7 +1074,9 @@ begin
 
       if LinuxLegacy then Processor.SetParamNameData('--compiler',ExtractFilePath(FCompiler)+'fpccompat.sh');
 
-      if StrToIntDef(ActualRevision, 38971) >= 38971 then
+      // A git short hash can consist of digits only (e.g. 2279711990) and then overflows
+      // StrToIntDef (wraps to a negative value). SVN revisions are never that long.
+      if ( (Length(ActualRevision)>=8) OR (StrToInt64Def(ActualRevision, 38971) >= 38971) ) then
       begin
         Processor.SetParamNameData('--build-ide','-dKeepInstalledPackages '+localoptions);
       end
@@ -1086,7 +1088,8 @@ begin
         // Let's see how/if CompilerOptions clashes with the settings in normal build mode
         WritelnLog(infotext+'LazBuild: building UserIDE but falling back to --build-mode="Normal IDE"', true);
         Processor.SetParamNameData('--build-ide',localoptions);
-        Processor.SetParamNameData('--build-mode','"Normal IDE"');
+        // No explicit quotes: SetParamNameData already quotes values with spaces on Windows
+        Processor.SetParamNameData('--build-mode','Normal IDE');
       end;
 
       // Run first time...
