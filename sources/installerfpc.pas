@@ -2640,7 +2640,10 @@ begin
     Infoln(infotext+'Removal of stale build files and directories for '+sArch+'. May take a while.');
 
     DeleteFilesNameSubdirs(SourceDirectory,'.stackdump');
-    DeleteFilesNameSubdirs(SourceDirectory,'.core');
+
+    // Disable the deletion of .core files
+    // Might also delete source files
+    //DeleteFilesNameSubdirs(SourceDirectory,'.core');
 
     // patch residues
     //DeleteFilesNameSubdirs(SourceDirectory,'.rej');
