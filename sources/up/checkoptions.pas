@@ -26,6 +26,23 @@ uses
  fpcuputil,
  commandline;
 
+{$ifndef FPCONLY}
+function IsValidLCLPlatform(const LCLPlatformName:string):boolean;
+var
+  LCLType:LCL_TYPE;
+begin
+  result:=false;
+  for LCLType:=Low(LCL_TYPE) to High(LCL_TYPE) do
+  begin
+    if CompareText(LCLPlatformName,GetLCLName(LCLType))=0 then
+    begin
+      result:=true;
+      break;
+    end;
+  end;
+end;
+{$endif}
+
 function CheckFPCUPOptions(FManager: TFPCupManager):integer;
 // Returns -1 for success and further execution of fpcup
 // 0 for success but fpcup should stop (after showing help etc)
@@ -280,16 +297,21 @@ begin
 
         FManager.CrossToolsDirectory:=ExcludeTrailingPathDelimiter(SafeExpandFileName(Options.GetOption('','crossbindir','')));
         FManager.CrossLibraryDirectory:=ExcludeTrailingPathDelimiter(SafeExpandFileName(Options.GetOption('','crosslibdir','')));
+      end;
 
-        {$ifndef FPCONLY}
-        // handle inclusion of LCL when cross-compiling
-        if (FManager.CrossOS_Target in LCL_OS) then
+      {$ifndef FPCONLY}
+      // handle LCL widget set selection for both native and cross-compiling builds
+      if (NOT CrossCompiling) OR (FManager.CrossOS_Target in LCL_OS) then
+      begin
+        s:=Options.GetOption('','lclplatform','');
+        if (s<>'') then
         begin
-          s:=Options.GetOption('','lclplatform','');
+          if NOT IsValidLCLPlatform(s) then
+            raise Exception.Create('invalid lclplatform value: '+s);
           FManager.LCL_Platform:=GetLCLType(s);
         end;
-        {$endif}
       end;
+      {$endif}
 
       if NOT CrossCompiling then
       begin
