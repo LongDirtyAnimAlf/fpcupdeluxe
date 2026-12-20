@@ -237,6 +237,7 @@ type
   private
     InitDone: boolean;
     function LCLCrossActionNeeded:boolean;
+    function LCLHasMakefile:boolean;
   protected
     function GetVersionFromSource:string;override;
     function GetVersionFromUrl(aUrl:string):string;override;
@@ -265,6 +266,8 @@ type
   { TLazarusNativeInstaller }
 
   TLazarusNativeInstaller = class(TLazarusInstaller)
+  private
+    function PrepareLCLBuildWithLazbuild: boolean;
   protected
     // Build module descendant customisation
     function BuildModuleCustom(ModuleName: string): boolean; override;
@@ -624,6 +627,65 @@ end;
 
 { TLazarusNativeInstaller }
 
+function TLazarusNativeInstaller.PrepareLCLBuildWithLazbuild: boolean;
+var
+  LazBuildApp: string;
+begin
+  Result := false;
+
+  LazBuildApp := IncludeTrailingPathDelimiter(InstallDirectory) + LAZBUILDNAME + GetExeExt;
+  if (not FileExists(LazBuildApp)) or (CheckExecutable(LazBuildApp, ['--help'], LAZBUILDNAME) = false) then
+  begin
+    LazBuildApp := IncludeTrailingPathDelimiter(SourceDirectory) + LAZBUILDNAME + GetExeExt;
+    if (not FileExists(LazBuildApp)) or (CheckExecutable(LazBuildApp, ['--help'], LAZBUILDNAME) = false) then
+    begin
+      WritelnLog(etError, infotext+'Lazbuild could not be run, so cannot build LCL for ' + GetLCLName(LCL_Platform), true);
+      exit;
+    end;
+  end;
+
+  Processor.Executable := LazBuildApp;
+  Processor.Process.CurrentDirectory := SourceDirectory;
+  Processor.Process.Parameters.Clear;
+
+  Processor.Environment.SetVar('FPCDIR',FFPCSourceDir);
+  Processor.Environment.SetVar('USESVN2REVISIONINC','0');
+
+  {$IFDEF DEBUG}
+  Processor.SetParamData('--verbose');
+  {$ENDIF}
+
+  {$ifdef DISABLELAZBUILDJOBS}
+  Processor.SetParamNameData('--max-process-count','1');
+  {$endif}
+
+  Processor.SetParamNameData('--pcp',DoubleQuoteIfNeeded(FLazarusPrimaryConfigPath));
+  Processor.SetParamNameData('--cpu',GetSourceCPU);
+  Processor.SetParamNameData('--os',GetSourceOS);
+
+  if (LCL_Platform <> GetBuildLCLWidgetType) then
+  begin
+    Processor.SetParamNameData('--ws',GetLCLName(LCL_Platform));
+  end
+  else
+  begin
+    {$ifdef LCLGTK3}
+    Processor.SetParamNameData('--ws',GetLCLName(lpGtk3));
+    {$endif}
+    {$ifdef LCLGTK2}
+    Processor.SetParamNameData('--ws',GetLCLName(lpGtk2));
+    {$endif}
+  end;
+
+  if LinuxLegacy then
+    Processor.SetParamNameData('--compiler',ExtractFilePath(FCompiler)+'fpccompat.sh');
+
+  Processor.SetParamData(ConcatPaths(['lcl','interfaces','lcl.lpk']));
+
+  Infoln(infotext+'Running: lazbuild --ws=' + GetLCLName(LCL_Platform) + ' lcl/interfaces/lcl.lpk', etInfo);
+  Result := true;
+end;
+
 function TLazarusNativeInstaller.BuildModuleCustom(ModuleName: string): boolean;
 var
   i,ExitCode                     : integer;
@@ -892,23 +954,49 @@ begin
       end;
       _LCL:
       begin
-        // April 2012: lcl now requires lazutils and registration
-        // https://wiki.lazarus.freepascal.org/Getting_Lazarus#Make_targets
-        // https://lists.lazarus-ide.org/pipermail/lazarus/2012-April/138168.html
-        Processor.SetParamData('registration');
-        Processor.SetParamData('lazutils');
-        Processor.SetParamData('lcl');
-        // always build standard LCL for native system ... other widgetsets to be done by LCLCROSS: see below
-        //if FCrossLCL_Platform<>'' then Processor.SetParamData('LCL_PLATFORM=' + FCrossLCL_Platform);
-        Infoln(infotext+'Running: make registration lazutils lcl', etInfo);
+        if LCLHasMakefile then
+        begin
+          // April 2012: lcl now requires lazutils and registration
+          // https://wiki.lazarus.freepascal.org/Getting_Lazarus#Make_targets
+          // https://lists.lazarus-ide.org/pipermail/lazarus/2012-April/138168.html
+          Processor.SetParamData('registration');
+          Processor.SetParamData('lazutils');
+          Processor.SetParamData('lcl');
+          // always build standard LCL for native system ... other widgetsets to be done by LCLCROSS: see below
+          //if FCrossLCL_Platform<>'' then Processor.SetParamData('LCL_PLATFORM=' + FCrossLCL_Platform);
+          Infoln(infotext+'Running: make registration lazutils lcl', etInfo);
+        end
+        else
+        begin
+          // Newer Lazarus versions removed the lcl Makefile; use lazbuild instead
+          if not PrepareLCLBuildWithLazbuild then
+          begin
+            OperationSucceeded := false;
+            Result := false;
+            exit;
+          end;
+        end;
       end;
       _LCLCROSS:
       begin
         if LCLCrossActionNeeded then
         begin
-          Processor.SetParamData('-C '+ConcatPaths([SourceDirectory,'lcl']));
-          Processor.SetParamData('intf');
-          Infoln(infotext+'Running: make -C lcl intf', etInfo);
+          if LCLHasMakefile then
+          begin
+            Processor.SetParamData('-C '+ConcatPaths([SourceDirectory,'lcl']));
+            Processor.SetParamData('intf');
+            Infoln(infotext+'Running: make -C lcl intf', etInfo);
+          end
+          else
+          begin
+            // Newer Lazarus versions removed the lcl Makefile; use lazbuild instead
+            if not PrepareLCLBuildWithLazbuild then
+            begin
+              OperationSucceeded := false;
+              Result := false;
+              exit;
+            end;
+          end;
         end
         else
         begin
@@ -2146,6 +2234,9 @@ var
   CleanCommand,CleanDirectory:string;
   CrossCompiling: boolean;
   RunTwice: boolean;
+  UseMake: boolean;
+  LCLUnitsDirectory:string;
+  LCLTarget:string;
   s:string;
   {
   DeleteList: TStringList;
@@ -2260,6 +2351,8 @@ begin
 
     CleanDirectory:='';
     CleanCommand:='';
+    UseMake:=true;
+    LCLUnitsDirectory:='';
 
     case ModuleName of
       _LAZBUILD:
@@ -2278,15 +2371,28 @@ begin
       _LAZARUS: CleanCommand:='distclean';
       _LCL:
       begin
-        CleanDirectory:='lcl';
-        if (CrossCompiling) AND (LCL_Platform <> GetBuildLCLWidgetType) then
+        if LCLHasMakefile then
         begin
-          Processor.SetParamData('LCL_PLATFORM=' + GetLCLName(LCL_Platform));
-          CleanCommand:='cleanintf';
+          CleanDirectory:='lcl';
+          if (CrossCompiling) AND (LCL_Platform <> GetBuildLCLWidgetType) then
+          begin
+            Processor.SetParamData('LCL_PLATFORM=' + GetLCLName(LCL_Platform));
+            CleanCommand:='cleanintf';
+          end
+          else
+          begin
+            CleanCommand:='clean';
+          end;
         end
         else
         begin
-          CleanCommand:='clean';
+          // Newer Lazarus versions removed lcl/Makefile; clean the LCL units directory directly
+          UseMake:=false;
+          if CrossCompiling then
+            LCLTarget:=CrossInstaller.TargetCPUName+'-'+CrossInstaller.TargetOSName
+          else
+            LCLTarget:=GetSourceCPU+'-'+GetSourceOS;
+          LCLUnitsDirectory:=ConcatPaths([SourceDirectory,'lcl','units',LCLTarget,GetLCLName(LCL_Platform)]);
         end;
       end;
       _COMPONENTS:
@@ -2309,11 +2415,24 @@ begin
       end;
       _LCLCROSS:
       begin
-        CleanDirectory:='lcl';
         if (LCLCrossActionNeeded) then
         begin
-          Processor.SetParamData('LCL_PLATFORM=' + GetLCLName(LCL_Platform));
-          CleanCommand:='cleanintf';
+          if LCLHasMakefile then
+          begin
+            CleanDirectory:='lcl';
+            Processor.SetParamData('LCL_PLATFORM=' + GetLCLName(LCL_Platform));
+            CleanCommand:='cleanintf';
+          end
+          else
+          begin
+            // Newer Lazarus versions removed lcl/Makefile; clean the LCL units directory directly
+            UseMake:=false;
+            if CrossCompiling then
+              LCLTarget:=CrossInstaller.TargetCPUName+'-'+CrossInstaller.TargetOSName
+            else
+              LCLTarget:=GetSourceCPU+'-'+GetSourceOS;
+            LCLUnitsDirectory:=ConcatPaths([SourceDirectory,'lcl','units',LCLTarget,GetLCLName(LCL_Platform)]);
+          end;
         end
         else
         begin
@@ -2328,39 +2447,62 @@ begin
       end;
     end;
 
-    if Length(CleanDirectory)>0 then
-      CleanDirectory:=ConcatPaths([SourceDirectory,CleanDirectory])
-    else
-      CleanDirectory:=SourceDirectory;
-    Processor.SetParamData('--directory=' + CleanDirectory);
-
-    Processor.SetParamData(CleanCommand);
-
-    if (NOT RunTwice) then
+    if UseMake then
     begin
-      if (IsCross) then
-        Infoln(infotext+'Running "make '+CleanCommand+'" twice inside '+CleanDirectory+' for target '+TLazarusCrossInstaller(Self).CrossInstaller.RegisterName,etInfo)
+      if Length(CleanDirectory)>0 then
+        CleanDirectory:=ConcatPaths([SourceDirectory,CleanDirectory])
       else
-        Infoln(infotext+'Running "make '+CleanCommand+'" twice inside '+CleanDirectory,etInfo);
-    end;
+        CleanDirectory:=SourceDirectory;
+      Processor.SetParamData('--directory=' + CleanDirectory);
 
-    try
-      ProcessorResult:=Processor.ExecuteAndWait;
-      result:=(ProcessorResult=0);
-      if result then
-        Sleep(200)
-      else
+      Processor.SetParamData(CleanCommand);
+
+      if (NOT RunTwice) then
       begin
-        // Do not fail if we are cleaning Lazarus itself or the Packager or LCL or Cpmponents
-        if (ModuleName=_LAZARUS) OR (ModuleName=_PACKAGER) OR (ModuleName=_LCL) OR (ModuleName=_COMPONENTS) then result:=true;
-        break;
+        if (IsCross) then
+          Infoln(infotext+'Running "make '+CleanCommand+'" twice inside '+CleanDirectory+' for target '+TLazarusCrossInstaller(Self).CrossInstaller.RegisterName,etInfo)
+        else
+          Infoln(infotext+'Running "make '+CleanCommand+'" twice inside '+CleanDirectory,etInfo);
       end;
-    except
-      on E: Exception do
+
+      try
+        ProcessorResult:=Processor.ExecuteAndWait;
+        result:=(ProcessorResult=0);
+        if result then
+          Sleep(200)
+        else
+        begin
+          // Do not fail if we are cleaning Lazarus itself or the Packager or LCL or Cpmponents
+          if (ModuleName=_LAZARUS) OR (ModuleName=_PACKAGER) OR (ModuleName=_LCL) OR (ModuleName=_COMPONENTS) then result:=true;
+          break;
+        end;
+      except
+        on E: Exception do
+        begin
+          result := false;
+          WritelnLog(infotext+'Failed with an exception!' + LineEnding + 'Details: ' + E.Message, true);
+        end;
+      end;
+    end
+    else
+    begin
+      Result:=true;
+      if Length(LCLUnitsDirectory)>0 then
       begin
-        result := false;
-        WritelnLog(infotext+'Failed with an exception!' + LineEnding + 'Details: ' + E.Message, true);
+        if DirectoryExists(LCLUnitsDirectory) then
+        begin
+          Infoln(infotext+'Deleting LCL units directory '+LCLUnitsDirectory,etInfo);
+          if DeleteDirectoryEx(LCLUnitsDirectory)=false then
+          begin
+            WritelnLog(infotext+'Error deleting LCL units directory '+LCLUnitsDirectory);
+            Result:=false;
+            break;
+          end;
+        end
+        else
+          Infoln(infotext+'LCL units directory '+LCLUnitsDirectory+' not found ... nothing to be done',etDebug);
       end;
+      Sleep(200);
     end;
   end;
 
@@ -2380,7 +2522,9 @@ begin
   {$endif MSWINDOWS}
 
   // finally ... if something is still still still floating around ... delete it !!
-  if (NOT CrossCompiling) then
+  // Never remove lazbuild/lazarus when cleaning only LCL; it is needed to rebuild LCL and
+  // must stay available after the LCL clean/build step.
+  if (NOT CrossCompiling) AND (ModuleName<>_LCL) AND (ModuleName<>_LCLCROSS) then
   begin
     s:=ConcatPaths([SourceDirectory,'ide',REVINCFILENAME]);
     SysUtils.DeleteFile(s);
@@ -2995,6 +3139,12 @@ begin
     end;
   end;
 
+end;
+
+function TLazarusInstaller.LCLHasMakefile:boolean;
+begin
+  Result := FileExists(ConcatPaths([SourceDirectory,'lcl','Makefile'])) OR
+            FileExists(ConcatPaths([SourceDirectory,'lcl','Makefile.fpc']));
 end;
 
 function TLazarusInstaller.LCLCrossActionNeeded:boolean;

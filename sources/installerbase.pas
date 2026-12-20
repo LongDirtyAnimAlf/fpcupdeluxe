@@ -495,7 +495,7 @@ begin
   result:=GetBuildLCLWidgetType;
   for LCLType in TLCLPlatforms do
   begin
-    if (LCLName=GetLCLName(LCLType)) then
+    if CompareText(LCLName,GetLCLName(LCLType))=0 then
     begin
       result:=LCLType;
       break;
