@@ -32,7 +32,7 @@ unit uDarkStyle;
 interface
 
 uses
-  Classes, SysUtils, Windows;
+  Classes, SysUtils, Windows, uDarkStyleParams;
 
 var
   g_buildNumber: DWORD = 0;
@@ -41,17 +41,22 @@ var
   //gAppMode: integer = 1;
 
 {$IF DEFINED(LCLQT5) OR DEFINED(LCLQT6)}
-procedure ApplyDarkStyle;
+procedure ApplyDarkStyle; overload;
+procedure ApplyDarkStyle(const Scheme: TDSColors); overload;
 {$ENDIF}
 
 procedure RefreshTitleBarThemeColor(hWnd: HWND);
+procedure SetPopupMenuBorderColor(hWnd: HWND; Color: COLORREF);
 function AllowDarkModeForWindow(hWnd: HWND; allow: bool): bool;
 procedure InitDarkMode;
 
 implementation
 
 uses
-  UxTheme, JwaWinUser, FileInfo, uDarkStyleParams
+  UxTheme, JwaWinUser, FileInfo
+  {$IF DEFINED(LCLQT5) OR DEFINED(LCLQT6)}
+  ,Graphics, uDarkStyleSchemes
+  {$ENDIF}
   {$IF DEFINED(LCLQT5)}
   ,Qt5
   {$ENDIF}
@@ -95,10 +100,7 @@ begin
 end;
 
 function ShouldAppsUseDarkMode: Boolean;
-var
-  bb:bool;
 begin
-  bb:=_ShouldAppsUseDarkMode();
   Result:= (_ShouldAppsUseDarkMode() or (AppMode = pamForceDark)) and not IsHighContrast();
 end;
 
@@ -110,6 +112,7 @@ var
   dark: BOOL;
   dwAttribute: DWORD;
 begin
+  if not g_darkModeSupported or not Assigned(DwmSetWindowAttribute) then Exit;
   dark:= (_IsDarkModeAllowedForWindow(hWnd) and ShouldAppsUseDarkMode);
 
   if (Win32BuildNumber < 19041) then
@@ -119,6 +122,14 @@ begin
   end;
 
   DwmSetWindowAttribute(hwnd, dwAttribute, @dark, SizeOf(dark));
+end;
+
+procedure SetPopupMenuBorderColor(hWnd: HWND; Color: COLORREF);
+const
+  DWMWA_BORDER_COLOR = 34;
+begin
+  if (g_buildNumber >= 22000) and Assigned(DwmSetWindowAttribute) then
+    DwmSetWindowAttribute(hWnd, DWMWA_BORDER_COLOR, @Color, SizeOf(Color));
 end;
 
 procedure AllowDarkModeForApp(allow: bool);
@@ -136,78 +147,54 @@ end;
 
 {$IF DEFINED(LCLQT5) OR DEFINED(LCLQT6)}
 procedure ApplyDarkStyle;
+begin
+  ApplyDarkStyle(DefaultDark);
+end;
+
+procedure ApplyDarkStyle(const Scheme: TDSColors);
 const
   StyleName: WideString = 'Fusion';
 var
-  AColor: TQColor;
-  APalette: QPaletteH;
+  Color: TQColor;
+  Palette: QPaletteH;
 
-  function QColor(R: Integer; G: Integer; B: Integer; A: Integer = 255): PQColor;
+  function PaletteColor(Index: Integer): PQColor;
+  var
+    RGB: COLORREF;
   begin
-    Result:= @AColor;
-    QColor_fromRgb(Result, R, G, B, A);
+    RGB:= ColorToRGB(Scheme.SysColor[Index]);
+    QColor_fromRgb(@Color, GetRValue(RGB), GetGValue(RGB), GetBValue(RGB), 255);
+    Result:= @Color;
   end;
 
 begin
-  //g_darkModeEnabled:= True;
+  if not IsDarkModeEnabled then Exit;
 
   QApplication_setStyle(QStyleFactory_create(@StyleName));
-
-  APalette:= QPalette_Create();
-
-  // Modify palette to dark
-  if (AppMode = pamForceDark) then
-  begin
-    // DarkMode Pallete
-    QPalette_setColor(APalette, QPaletteWindow, QColor(53, 53, 53));
-    QPalette_setColor(APalette, QPaletteWindowText, QColor(255, 255, 255));
-    QPalette_setColor(APalette, QPaletteDisabled, QPaletteWindowText, QColor(127, 127, 127));
-    QPalette_setColor(APalette, QPaletteBase, QColor(42, 42, 42));
-    QPalette_setColor(APalette, QPaletteAlternateBase, QColor(66, 66, 66));
-    QPalette_setColor(APalette, QPaletteToolTipBase, QColor(255, 255, 255));
-    QPalette_setColor(APalette, QPaletteToolTipText, QColor(53, 53, 53));
-    QPalette_setColor(APalette, QPaletteText, QColor(255, 255, 255));
-    QPalette_setColor(APalette, QPaletteDisabled, QPaletteText, QColor(127, 127, 127));
-    QPalette_setColor(APalette, QPaletteDark, QColor(35, 35, 35));
-    QPalette_setColor(APalette, QPaletteLight, QColor(66, 66, 66));
-    QPalette_setColor(APalette, QPaletteShadow, QColor(20, 20, 20));
-    QPalette_setColor(APalette, QPaletteButton, QColor(53, 53, 53));
-    QPalette_setColor(APalette, QPaletteButtonText, QColor(255, 255, 255));
-    QPalette_setColor(APalette, QPaletteDisabled, QPaletteButtonText, QColor(127, 127, 127));
-    QPalette_setColor(APalette, QPaletteBrightText, QColor(255, 0, 0));
-    QPalette_setColor(APalette, QPaletteLink, QColor(42, 130, 218));
-    QPalette_setColor(APalette, QPaletteHighlight, QColor(42, 130, 218));
-    QPalette_setColor(APalette, QPaletteDisabled, QPaletteHighlight, QColor(80, 80, 80));
-    QPalette_setColor(APalette, QPaletteHighlightedText, QColor(255, 255, 255));
-    QPalette_setColor(APalette, QPaletteDisabled, QPaletteHighlightedText, QColor(127, 127, 127));
-  end
-  else
-  begin
-    // LightMode Pallete
-    QPalette_setColor(APalette, QPaletteWindow, QColor(240, 240, 240));
-    QPalette_setColor(APalette, QPaletteWindowText, QColor(0, 0, 0));
-    QPalette_setColor(APalette, QPaletteDisabled, QPaletteWindowText, QColor(127, 127, 127));
-    QPalette_setColor(APalette, QPaletteBase, QColor(225, 225, 225));
-    QPalette_setColor(APalette, QPaletteAlternateBase, QColor(255, 255, 255));
-    QPalette_setColor(APalette, QPaletteToolTipBase, QColor(255, 255, 255));
-    QPalette_setColor(APalette, QPaletteToolTipText, QColor(0, 0, 0));
-    QPalette_setColor(APalette, QPaletteText, QColor(0, 0, 0));
-    QPalette_setColor(APalette, QPaletteDisabled, QPaletteText, QColor(127, 127, 127));
-    QPalette_setColor(APalette, QPaletteDark, QColor(200, 200, 200));
-    QPalette_setColor(APalette, QPaletteLight, QColor(255, 255, 255));
-    QPalette_setColor(APalette, QPaletteShadow, QColor(220, 220, 220));
-    QPalette_setColor(APalette, QPaletteButton, QColor(240, 240, 240));
-    QPalette_setColor(APalette, QPaletteButtonText, QColor(0, 0, 0));
-    QPalette_setColor(APalette, QPaletteDisabled, QPaletteButtonText, QColor(127, 127, 127));
-    QPalette_setColor(APalette, QPaletteBrightText, QColor(255, 0, 0));
-    QPalette_setColor(APalette, QPaletteLink, QColor(42, 130, 218));
-    QPalette_setColor(APalette, QPaletteHighlight, QColor(42, 130, 218));
-    QPalette_setColor(APalette, QPaletteDisabled, QPaletteHighlight, QColor(200, 200, 200));
-    QPalette_setColor(APalette, QPaletteHighlightedText, QColor(255, 255, 255));
-    QPalette_setColor(APalette, QPaletteDisabled, QPaletteHighlightedText, QColor(127, 127, 127));
+  Palette:= QPalette_Create();
+  try
+    QPalette_setColor(Palette, QPaletteWindow, PaletteColor(COLOR_BTNFACE));
+    QPalette_setColor(Palette, QPaletteWindowText, PaletteColor(COLOR_WINDOWTEXT));
+    QPalette_setColor(Palette, QPaletteBase, PaletteColor(COLOR_WINDOW));
+    QPalette_setColor(Palette, QPaletteAlternateBase, PaletteColor(COLOR_BTNHIGHLIGHT));
+    QPalette_setColor(Palette, QPaletteToolTipBase, PaletteColor(COLOR_INFOBK));
+    QPalette_setColor(Palette, QPaletteToolTipText, PaletteColor(COLOR_INFOTEXT));
+    QPalette_setColor(Palette, QPaletteText, PaletteColor(COLOR_WINDOWTEXT));
+    QPalette_setColor(Palette, QPaletteDark, PaletteColor(COLOR_BTNSHADOW));
+    QPalette_setColor(Palette, QPaletteLight, PaletteColor(COLOR_BTNHIGHLIGHT));
+    QPalette_setColor(Palette, QPaletteShadow, PaletteColor(COLOR_3DDKSHADOW));
+    QPalette_setColor(Palette, QPaletteButton, PaletteColor(COLOR_BTNFACE));
+    QPalette_setColor(Palette, QPaletteButtonText, PaletteColor(COLOR_BTNTEXT));
+    QPalette_setColor(Palette, QPaletteLink, PaletteColor(COLOR_HIGHLIGHT));
+    QPalette_setColor(Palette, QPaletteHighlight, PaletteColor(COLOR_HIGHLIGHT));
+    QPalette_setColor(Palette, QPaletteHighlightedText, PaletteColor(COLOR_HIGHLIGHTTEXT));
+    QPalette_setColor(Palette, QPaletteDisabled, QPaletteWindowText, PaletteColor(COLOR_GRAYTEXT));
+    QPalette_setColor(Palette, QPaletteDisabled, QPaletteText, PaletteColor(COLOR_GRAYTEXT));
+    QPalette_setColor(Palette, QPaletteDisabled, QPaletteButtonText, PaletteColor(COLOR_GRAYTEXT));
+    QApplication_setPalette(Palette);
+  finally
+    QPalette_Destroy(Palette);
   end;
-  
-  QApplication_setPalette(APalette);
 end;
 {$ENDIF}
 

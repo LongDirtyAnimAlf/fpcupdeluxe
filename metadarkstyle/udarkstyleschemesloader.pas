@@ -3,19 +3,22 @@
 }
 
 unit uDarkStyleSchemesLoader;
+{$mode objfpc}{$H+}
 
 interface
 
 uses
-  SysUtils,Classes,contnrs,bufstream,
-  LCLProc,LCLType,LCLIntf,Graphics,LCLVersion,
-  LResources,ComCtrls,
-  PScanner, PParser, PasTree,
+  SysUtils,Classes,contnrs,bufstream,TypInfo,
+  LazLoggerBase,LazFileUtils,
+  LCLType,LCLIntf,Graphics,LCLVersion,LResources,ComCtrls,
+  PScanner,PParser,PasTree,
   uDarkStyleParams,uDarkStyleSchemes;
 
 function ParseColors(modulename,module:string;out DSC:TDSColors):Boolean;overload;
+function ParseColors(modulename,module:string;out DSC:TDSColors;out Error:string):Boolean;overload;
 function ParseColors(modulename:string;module:TStream;out DSC:TDSColors):Boolean;overload;
 function ParseColorsFile(AFile:string;out DSC:TDSColors):Boolean;overload;
+function ParseColorsFile(const AFile:string;out DSC:TDSColors;out Error:string):Boolean;overload;
 
 implementation
 
@@ -27,10 +30,17 @@ type
           IdRGBToColor,IdGetSysColor,
           IdTreeViewDisableHideSelection,IdTreeViewExpandSignOverride,IdTreeViewExpandSignValue,
           IdtvestTheme,IdtvestPlusMinus,IdtvestArrow,IdtvestArrowFill,IdtvestAngleBracket,
+          IdBorderStyleOverride,
           IdCustomDrawScrollbars,
           IdCustomDrawPushButtons,
           IdCustomDrawComboBoxs,
           IdCustomDrawTreeViews,
+          IdCustomDrawCheckBoxRadioButtons,
+          IdBoldCheckBoxMark,
+          IdPopupMenuBorderStyle,
+          IdControlBorderStyle,
+          IdControlBorders,
+          IdTabSurfaceStyle,
           IdCOLOR_SCROLLBAR,
           IdCOLOR_BACKGROUND,
           IdCOLOR_ACTIVECAPTION,
@@ -72,10 +82,17 @@ const
   'RGBTOCOLOR','GETSYSCOLOR',
   'TREEVIEWDISABLEHIDESELECTION','TREEVIEWEXPANDSIGNOVERRIDE','TREEVIEWEXPANDSIGNVALUE',
   'TVESTTHEME','TVESTPLUSMINUS','TVESTARROW','TVESTARROWFILL','TVESTANGLEBRACKET',
+  'BORDERSTYLEOVERRIDE',
   'CUSTOMDRAWSCROLLBARS',
   'CUSTOMDRAWPUSHBUTTONS',
   'CUSTOMDRAWCOMBOBOXS',
   'CUSTOMDRAWTREEVIEWS',
+  'CUSTOMDRAWCHECKBOXRADIOBUTTONS',
+  'BOLDCHECKBOXMARK',
+  'POPUPMENUBORDERSTYLE',
+  'CONTROLBORDERSTYLE',
+  'CONTROLBORDERS',
+  'TABSURFACESTYLE',
   'COLOR_SCROLLBAR',
   'COLOR_BACKGROUND',
   'COLOR_ACTIVECAPTION',
@@ -229,10 +246,10 @@ IdtvestAngleBracket:result:={$If declared(tvestAngleBracket)}
                               tvestArrow;
                             {$EndIf}
     else
-      Exception.Create(format('Error in line %d (only allowed "tvestTheme", "tvestPlusMinus", "tvestArrow", "tvestArrowFill", "tvestAngleBracket")',[pn.SourceLinenumber]));
+      raise Exception.Create(format('Error in line %d (only allowed "tvestTheme", "tvestPlusMinus", "tvestArrow", "tvestArrowFill", "tvestAngleBracket")',[pn.SourceLinenumber]));
     end;
   end else
-    Exception.Create(format('Error in line %d (only palette names allowed "DefaultDark", "DefaultWhite")',[pn.SourceLinenumber]));
+    raise Exception.CreateFmt('Error in line %d (expected a tree expand sign name)',[pn.SourceLinenumber]);
 end;
 
 function GetPaletteByName(pn:TPASEXPR):TDSColors;
@@ -245,10 +262,10 @@ begin
  IdDefaultDark:result:=DefaultDark;
 IdDefaultWhite:result:=DefaultWhite;
     else
-      Exception.Create(format('Error in line %d (only palette names allowed "DefaultDark", "DefaultWhite")',[pn.SourceLinenumber]));
+      raise Exception.Create(format('Error in line %d (only palette names allowed "DefaultDark", "DefaultWhite")',[pn.SourceLinenumber]));
     end;
   end else
-    Exception.Create(format('Error in line %d (only palette names allowed "DefaultDark", "DefaultWhite")',[pn.SourceLinenumber]));
+    raise Exception.Create(format('Error in line %d (only palette names allowed "DefaultDark", "DefaultWhite")',[pn.SourceLinenumber]));
 end;
 
 function GetArrayIndex(indxs:TPasExprArray):integer;
@@ -256,7 +273,7 @@ var
   lid:TIdent;
 begin
   if Length(indxs)<>1 then
-    Exception.Create(format('Error in line %d (only one index allowed)',[indxs[0].SourceLinenumber]));
+    raise Exception.Create('Exactly one color index is required');
   if indxs[0] is TPrimitiveExpr then begin
     case TPrimitiveExpr(indxs[0]).Kind of
       pekIdent:begin
@@ -264,83 +281,52 @@ begin
         case lid of
           IdCOLOR_SCROLLBAR..IdCOLOR_FORM:Result:=ord(lid)-ord(IdCOLOR_SCROLLBAR);
         else
-          Exception.Create(format('Error in line %d (unknown index [%s])',[indxs[0].SourceLinenumber,TPrimitiveExpr(indxs[0]).Value]));
+          raise Exception.Create(format('Error in line %d (unknown index [%s])',[indxs[0].SourceLinenumber,TPrimitiveExpr(indxs[0]).Value]));
         end;
       end;
       pekNumber:begin
         if not TryStrToInt(TPrimitiveExpr(indxs[0]).Value,result) then
-          Exception.Create(format('Error in line %d (unknown index [%s])',[indxs[0].SourceLinenumber,TPrimitiveExpr(indxs[0]).Value]));
+          raise Exception.Create(format('Error in line %d (unknown index [%s])',[indxs[0].SourceLinenumber,TPrimitiveExpr(indxs[0]).Value]));
       end;
       else
-        Exception.Create(format('Error in line %d (unknown index [%s])',[indxs[0].SourceLinenumber,TPrimitiveExpr(indxs[0]).Value]));
+        raise Exception.Create(format('Error in line %d (unknown index [%s])',[indxs[0].SourceLinenumber,TPrimitiveExpr(indxs[0]).Value]));
     end;
   end else
-    Exception.Create(format('Error in line %d (unknown index [])',[indxs[0].SourceLinenumber]));
+    raise Exception.Create(format('Error in line %d (unknown index)',[indxs[0].SourceLinenumber]));
+  if (Result<Low(TSysColors)) or (Result>High(TSysColors)) then
+    raise Exception.CreateFmt('Error in line %d (color index out of range)',[indxs[0].SourceLinenumber]);
 end;
 
 function GetRGBColor(indxs:TPasExprArray):TColor;
 var
-  lid:TIdent;
-  r,g,b:integer;
+  Channel: array[0..2] of Integer;
+  i: Integer;
 begin
-  if Length(indxs)<>3 then
-    Exception.Create(format('Error in line %d (only 3 params allowed)',[indxs[0].SourceLinenumber]));
-  if indxs[0] is TPrimitiveExpr then begin
-    case TPrimitiveExpr(indxs[0]).Kind of
-      pekNumber:begin
-        if not TryStrToInt(TPrimitiveExpr(indxs[0]).Value,r) then
-          Exception.Create(format('Error in line %d (unknown unknown param 1 [%s])',[indxs[0].SourceLinenumber,TPrimitiveExpr(indxs[0]).Value]));
-      end;
-      else
-        Exception.Create(format('Error in line %d (unknown unknown param 1 [%s])',[indxs[0].SourceLinenumber,TPrimitiveExpr(indxs[0]).Value]));
-    end;
-  end else
-    Exception.Create(format('Error in line %d (unknown param 1 )',[indxs[0].SourceLinenumber]));
-  if indxs[1] is TPrimitiveExpr then begin
-    case TPrimitiveExpr(indxs[1]).Kind of
-      pekNumber:begin
-        if not TryStrToInt(TPrimitiveExpr(indxs[1]).Value,g) then
-          Exception.Create(format('Error in line %d (unknown unknown param 2 [%s])',[indxs[1].SourceLinenumber,TPrimitiveExpr(indxs[0]).Value]));
-      end;
-      else
-        Exception.Create(format('Error in line %d (unknown unknown param 2 [%s])',[indxs[1].SourceLinenumber,TPrimitiveExpr(indxs[0]).Value]));
-    end;
-  end else
-    Exception.Create(format('Error in line %d (unknown param 2 )',[indxs[1].SourceLinenumber]));
-  if indxs[2] is TPrimitiveExpr then begin
-    case TPrimitiveExpr(indxs[2]).Kind of
-      pekNumber:begin
-        if not TryStrToInt(TPrimitiveExpr(indxs[2]).Value,b) then
-          Exception.Create(format('Error in line %d (unknown unknown param 3 [%s])',[indxs[2].SourceLinenumber,TPrimitiveExpr(indxs[0]).Value]));
-      end;
-      else
-        Exception.Create(format('Error in line %d (unknown unknown param 3 [%s])',[indxs[2].SourceLinenumber,TPrimitiveExpr(indxs[0]).Value]));
-    end;
-  end else
-    Exception.Create(format('Error in line %d (unknown param 3 )',[indxs[2].SourceLinenumber]));
-  result:=RGBToColor(r,g,b);
+  if Length(indxs)<>Length(Channel) then
+    raise Exception.Create('RGBToColor requires three values');
+  for i:=Low(Channel) to High(Channel) do
+    if not (indxs[i] is TPrimitiveExpr) or
+       (TPrimitiveExpr(indxs[i]).Kind<>pekNumber) or
+       not TryStrToInt(TPrimitiveExpr(indxs[i]).Value,Channel[i]) or
+       (Channel[i]<0) or (Channel[i]>255) then
+      raise Exception.CreateFmt('Error in line %d (color value must be between 0 and 255)',
+        [indxs[i].SourceLinenumber]);
+  Result:=RGBToColor(Channel[0],Channel[1],Channel[2]);
 end;
 
 function GetColor(fn:TPASEXPR):TColor;
 var
   lid:TIdent;
-  i:integer;
 begin
-  if fn.Kind=pekFuncParams then begin
+  if (fn is TParamsExpr) and (fn.Kind=pekFuncParams) and
+     (TParamsExpr(fn).Value is TPrimitiveExpr) then begin
     lid:=Identifer2TIdent(TPrimitiveExpr(TParamsExpr(fn).Value).Value);
     case lid of
-      IdRGBToColor:begin
-        result:=GetRGBColor(TParamsExpr(fn).Params);
-      end;
-      IdGetSysColor:begin
-        i:=GetArrayIndex(TParamsExpr(fn).Params);
-        result:=GetSysColor(i);
-      end
-    else
-          Exception.Create(format('Error in line %d (only "RGBToColor()", "GetSysColor()" allowed, but "%s" found)',[fn.SourceLinenumber,TParamsExpr(fn).Value]));
+      IdRGBToColor:Exit(GetRGBColor(TParamsExpr(fn).Params));
+      IdGetSysColor:Exit(GetSysColor(GetArrayIndex(TParamsExpr(fn).Params)));
     end;
-  end else
-    Exception.Create(format('Error in line %d (only "RGBToColor()", "GetSysColor()" allowed)',[fn.SourceLinenumber]));
+  end;
+  raise Exception.CreateFmt('Error in line %d (only "RGBToColor()" and "GetSysColor()" are allowed)',[fn.SourceLinenumber]);
 end;
 
 procedure SetBoolean(var ABoolean:Boolean;pn:TPASEXPR);
@@ -348,50 +334,93 @@ begin
   if pn is TBoolConstExpr then
     ABoolean:=TBoolConstExpr(pn).Value
   else
-    Exception.Create(format('Error in line %d (only True or False allowed)',[pn.SourceLinenumber]));
+    raise Exception.Create(format('Error in line %d (only True or False allowed)',[pn.SourceLinenumber]));
 end;
 
+
+function GetControlBorderStyle(Expr: TPasExpr): TDarkControlBorderStyle;
+var
+  Index: Integer;
+begin
+  Index:=-1;
+  if Expr.Kind=pekIdent then
+    Index:=GetEnumValue(TypeInfo(TDarkControlBorderStyle),TPrimitiveExpr(Expr).Value);
+  if Index<0 then
+    raise Exception.CreateFmt('Error in line %d (invalid control border style)',[Expr.SourceLinenumber]);
+  Result:=TDarkControlBorderStyle(Index);
+end;
 
 procedure PrepareAssign(Ass:TPasImplAssign;var DSC:TDSColors);
 var
   lid:TIdent;
   i:integer;
+  Indices:TPasExprArray;
 begin
   if Ass.Left.OpCode=eopNone then begin
     if Ass.Left.Kind=pekIdent then begin
       lid:=Identifer2TIdent(TPrimitiveExpr(Ass.Left).Value);
       case lid of
-                      IdScheme:DSC:=GetPaletteByName(Ass.Right);
+                      IdScheme:begin
+                        DSC:=GetPaletteByName(Ass.Right);
+                        DSC.SysColor[COLOR_FORM]:=clDefault;
+                        DSC.DrawControl.CustomDrawCheckBoxRadioButtons:=True;
+                      end;
   IdTreeViewExpandSignOverride:SetBoolean(DSC.DrawControl.TreeViewExpandSignOverride,Ass.Right);
      IdTreeViewExpandSignValue:DSC.DrawControl.TreeViewExpandSignValue:=GetTreeViewExpandSignValue(Ass.Right);
         IdCustomDrawScrollbars:SetBoolean(DSC.DrawControl.CustomDrawScrollbars,Ass.Right);
        IdCustomDrawPushButtons:SetBoolean(DSC.DrawControl.CustomDrawPushButtons,Ass.Right);
+         IdBorderStyleOverride:SetBoolean(DSC.DrawControl.BorderStyleOverride,Ass.Right);
          IdCustomDrawComboBoxs:SetBoolean(DSC.DrawControl.CustomDrawComboBoxs,Ass.Right);
          IdCustomDrawTreeViews:SetBoolean(DSC.DrawControl.CustomDrawTreeViews,Ass.Right);
+IdCustomDrawCheckBoxRadioButtons:SetBoolean(DSC.DrawControl.CustomDrawCheckBoxRadioButtons,Ass.Right);
+       IdBoldCheckBoxMark:SetBoolean(DSC.DrawControl.BoldCheckBoxMark,Ass.Right);
+       IdPopupMenuBorderStyle:begin
+                         i:=-1;
+                         if Ass.Right.Kind=pekIdent then
+                           i:=GetEnumValue(TypeInfo(TPopupMenuBorderStyle),TPrimitiveExpr(Ass.Right).Value);
+                         if i<0 then
+                           raise Exception.CreateFmt('Error in line %d (expected pmbsNative, pmbsPalette or pmbsNone)',
+                             [Ass.Right.SourceLinenumber]);
+                         DSC.DrawControl.PopupMenuBorderStyle:=TPopupMenuBorderStyle(i);
+                       end;
+       IdControlBorderStyle:DSC.DrawControl.ControlBorderStyle:=GetControlBorderStyle(Ass.Right);
+          IdTabSurfaceStyle:begin
+                         i:=-1;
+                         if Ass.Right.Kind=pekIdent then
+                           i:=GetEnumValue(TypeInfo(TTabSurfaceStyle),TPrimitiveExpr(Ass.Right).Value);
+                         if i<0 then
+                           raise Exception.CreateFmt('Error in line %d (invalid TabSurfaceStyle)',
+                             [Ass.Right.SourceLinenumber]);
+                         DSC.DrawControl.TabSurfaceStyle:=TTabSurfaceStyle(i);
+                       end;
 IdTreeViewDisableHideSelection:SetBoolean(DSC.DrawControl.TreeViewDisableHideSelection,Ass.Right);
       else
-        Exception.Create(format('Error in line %d (wrong left side)',[Ass.SourceLinenumber]));
+        raise Exception.Create(format('Error in line %d (wrong left side)',[Ass.SourceLinenumber]));
       end;
     end else if Ass.Left.Kind=pekArrayParams then begin
-      if (not(Ass.Left is TParamsExpr))and(not(TParamsExpr(Ass.Left).Value is TPrimitiveExpr)) then
-        Exception.Create(format('Error in line %d (wrong left side: wrong array index)',[Ass.SourceLinenumber]));
+      if (not(Ass.Left is TParamsExpr))or(not(TParamsExpr(Ass.Left).Value is TPrimitiveExpr)) then
+        raise Exception.Create(format('Error in line %d (wrong left side: wrong array index)',[Ass.SourceLinenumber]));
       lid:=Identifer2TIdent(TPrimitiveExpr(TParamsExpr(Ass.Left).Value).Value);
-      if lid<>IdColors then
-        Exception.Create(format('Error in line %d (wrong left side: only "Colors[]" allowed)',[Ass.SourceLinenumber]));
-      i:=GetArrayIndex(TParamsExpr(Ass.Left).Params);
-      DSC.SysColor[i]:=GetColor(Ass.Right)
+      Indices:=TParamsExpr(Ass.Left).Params;
+      case lid of
+        IdColors: DSC.SysColor[GetArrayIndex(Indices)]:=GetColor(Ass.Right);
+        IdControlBorders:
+          begin
+            i:=-1;
+            if (Length(Indices)=1) and (Indices[0] is TPrimitiveExpr) and
+               (Indices[0].Kind=pekIdent) then
+              i:=GetEnumValue(TypeInfo(TControlBorderKind),TPrimitiveExpr(Indices[0]).Value);
+            if i<0 then
+              raise Exception.CreateFmt('Error in line %d (invalid control border kind)',[Ass.SourceLinenumber]);
+            DSC.DrawControl.ControlBorders[TControlBorderKind(i)]:=GetControlBorderStyle(Ass.Right);
+          end;
+      else
+        raise Exception.CreateFmt('Error in line %d (expected Colors[] or ControlBorders[])',[Ass.SourceLinenumber]);
+      end;
     end else
-      Exception.Create(format('Error in line %d (wrong left side: not ident[] or ident)',[Ass.SourceLinenumber]));
+      raise Exception.Create(format('Error in line %d (wrong left side: not ident[] or ident)',[Ass.SourceLinenumber]));
   end else
     raise Exception.Create(format('Error in line %d (wrong left side)',[Ass.SourceLinenumber]));
-end;
-
-procedure PrepareElement(pie:TPasImplElement;var DSC:TDSColors);
-begin
-  if pie is TPasImplAssign then
-    PrepareAssign(pie as TPasImplAssign,DSC)
-  else
-    raise Exception.Create(format('Error in line %d (only := alowed)',[pie.SourceLinenumber]));
 end;
 
 function PrepareModule(m:TPasProgram):TDSColors;
@@ -405,11 +434,19 @@ begin
   if ((m as TPasProgram).InputFile<>'')or((m as TPasProgram).OutPutFile<>'') then
     raise Exception.Create('No input/output file needed');
 
+  Result:=DefaultDark;
+  Result.SysColor[COLOR_FORM]:=clDefault;
+  Result.DrawControl.CustomDrawCheckBoxRadioButtons:=True;
   for pointer(pie) in (m as TPasProgram).InitializationSection.Elements do
-   PrepareElement(pie,Result);
+    if pie is TPasImplAssign then
+      PrepareAssign(TPasImplAssign(pie),Result)
+    else
+      raise Exception.CreateFmt('Error in line %d (only := allowed)',[pie.SourceLinenumber]);
+  if Result.SysColor[COLOR_FORM]=clDefault then
+    Result.SysColor[COLOR_FORM]:=Result.SysColor[COLOR_BTNFACE];
 end;
 
-function ScanModule(modulename:string;module:TStream;out DSC:TDSColors):Boolean;
+function ScanModule(modulename:string;module:TStream;out DSC:TDSColors;out Error:string):Boolean;
 var
   E:TSimpleEngine;
   Parser: TPasParser;
@@ -428,32 +465,22 @@ begin
    Parser := TPasParser.Create(Scanner, Resolver, E);
    Parser.LogEvents:=[pleInterface,pleImplementation];
    Parser.OnLog:=E.Onlog;
-   result:=False;
+   Result:=False;
+   Error:='';
 
    try
      try
        Resolver.AddStream(modulename,module);
        Scanner.OpenFile(modulename);
        Parser.ParseMain(m);
-       try
-         result:=True;
-         dsc:=PrepareModule(TPasProgram(m));
-       except
-         on excep:Exception do begin
-           DebugLn(format('{EM}[MetaDarkStyle]DSScheme prepare exception: "%s" in file "%s"',[excep.message,modulename]));
-           result:=false;
-         end;
-       end;
+       DSC:=PrepareModule(TPasProgram(m));
+       Result:=True;
 
      except
-       on excep:EParserError do begin
-          DebugLn(format('{EM}[MetaDarkStyle]DSScheme parse error: "%s" line:%d column:%d  file:%s',[excep.message,excep.row,excep.column,excep.filename]));
-          result:=false;
-       end;
-       on excep:Exception do begin
-          DebugLn(format('{EM}[MetaDarkStyle]DSScheme parse exception: "%s" in file "%s"',[excep.message,modulename]));
-          result:=false;
-       end;
+       on E: EParserError do
+         Error:=Format('Line %d, column %d: %s',[E.Row,E.Column,E.Message]);
+       on E: Exception do
+         Error:=E.Message;
      end;
    finally
      Parser.Free;
@@ -468,30 +495,32 @@ end;
 
 function ParseColors(modulename:string;module:TStream;out DSC:TDSColors):Boolean;overload;
 var
-  m:TPasProgram;
+  Error:string;
 begin
-  result:=false;
-  try
-    try
-     result:=ScanModule(modulename,module,DSC);
-    except
-      on excep:Exception do begin
-        DebugLn(format('{EM}[MetaDarkStyle]DSScheme prepare exception: "%s" in file "%s"',[excep.message,modulename]));
-        result:=false;
-      end
-      else;
-    end;
-  finally
-  end;
+  Result:=ScanModule(modulename,module,DSC,Error);
+  if not Result then
+    DebugLn(Format('{EM}[MetaDarkStyle] Could not read "%s": %s',[modulename,Error]));
 end;
 
 function ParseColors(modulename,module:string;out DSC:TDSColors):Boolean;overload;
 var
-  ms:TOnMemoryStream;
+  Error:string;
 begin
-  ms:=TOnMemoryStream.Create(@module[1],Length(module)*sizeof(module[1]));
-  result:=ParseColors(modulename,ms,DSC);
-  ms.Destroy;
+  Result:=ParseColors(modulename,module,DSC,Error);
+  if not Result then
+    DebugLn(Format('{EM}[MetaDarkStyle] Could not read "%s": %s',[modulename,Error]));
+end;
+
+function ParseColors(modulename,module:string;out DSC:TDSColors;out Error:string):Boolean;overload;
+var
+  Stream:TOnMemoryStream;
+begin
+  Stream:=TOnMemoryStream.Create(Pointer(module),Length(module));
+  try
+    Result:=ScanModule(modulename,Stream,DSC,Error);
+  finally
+    Stream.Free;
+  end;
 end;
 
 function ParseColorsFile(AFile:string;out DSC:TDSColors):Boolean;overload;
@@ -499,8 +528,34 @@ var
   bfs:TBufferedFileStream;
 begin
   bfs:=TBufferedFileStream.Create(AFile,fmOpenRead or fmShareDenyWrite);
-  result:=ParseColors(AFile,bfs,DSC);
-  bfs.Destroy;
+  try
+    Result:=ParseColors(AFile,bfs,DSC);
+  finally
+    bfs.Free;
+  end;
+end;
+
+function ParseColorsFile(const AFile:string;out DSC:TDSColors;out Error:string):Boolean;overload;
+var
+  Handle:THandle;
+  Stream:THandleStream;
+begin
+  Handle:=FileOpenUTF8(AFile,fmOpenRead or fmShareDenyWrite);
+  if Handle=THandle(-1) then
+  begin
+    Error:=SysErrorMessage(GetLastOSError);
+    Exit(False);
+  end;
+  try
+    Stream:=THandleStream.Create(Handle);
+    try
+      Result:=ScanModule(AFile,Stream,DSC,Error);
+    finally
+      Stream.Free;
+    end;
+  finally
+    FileClose(Handle);
+  end;
 end;
 
 end.
