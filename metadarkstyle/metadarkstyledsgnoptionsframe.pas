@@ -5,9 +5,9 @@ unit MetaDarkStyleDSGNOptionsFrame;
 interface
 
 uses
-  Classes, SysUtils, Forms, Controls, StdCtrls,
+  Classes, SysUtils, Forms, Controls, StdCtrls, ComCtrls, ExtCtrls,
   IDEOptionsIntf,IDEOptEditorIntf,
-  MetaDarkStyleDSGNOptions,uDarkStyleSchemes;
+  MetaDarkStyleDSGNOptions,uDarkStyleSchemes,uDarkStyleParams,uControlBordersFrame;
 
 resourceString
   RSDarkStyleDSGNOptionsFrame='Dark style';
@@ -18,12 +18,23 @@ type
   { TDarkStyleDSGNOptionsFrame }
 
   TDarkStyleDSGNOptionsFrame = class(TAbstractIDEOptionsEditor)
-    PAMComboBox: TComboBox;
+    AppAppearanceGroup: TRadioGroup;
+    ColorSchemeLabel: TLabel;
     CSComboBox: TComboBox;
-    Label1: TLabel;
-    Label2: TLabel;
-  private
-
+    ButtonIndicatorGroup: TRadioGroup;
+    CheckMarkGroup: TRadioGroup;
+    PopupMenuBorderGroup: TRadioGroup;
+    ControlBorderGroup: TRadioGroup;
+    RestartLabel: TLabel;
+    SettingsPages: TPageControl;
+    AppearanceTab, BordersTab, PerControlBordersTab: TTabSheet;
+    BorderScroll: TScrollBox;
+    BorderSettings: TControlBordersFrame;
+    TabSurfaceGroup: TRadioGroup;
+    AlwaysUseNativeCheckBox: TCheckBox;
+    LightFormDesignerCheckBox: TCheckBox;
+    procedure IndicatorStyleChange(Sender: TObject);
+    procedure NativeStyleChange(Sender: TObject);
   public
     function GetTitle: String; override;
     procedure Setup({%H-}ADialog: TAbstractOptionsEditorDialog); override;
@@ -42,23 +53,54 @@ begin
   result:=RSDarkStyleDSGNOptionsFrame;
 end;
 
-procedure SchemeToComboSet(ASch:string;ACombo:TComboBox;curr:integer);
+procedure TDarkStyleDSGNOptionsFrame.IndicatorStyleChange(Sender: TObject);
+var
+  Scheme: TDSColors;
 begin
-  if ASch=MetaDarkStyleDSGNOpt.ColorScheme then
-    ACombo.ItemIndex:=curr;
+  Scheme:=GetScheme(CSComboBox.Text);
+  CheckMarkGroup.Enabled:=(ButtonIndicatorGroup.ItemIndex=Ord(bisWindows)) or
+    ((ButtonIndicatorGroup.ItemIndex=Ord(bisScheme)) and
+      not Scheme.DrawControl.CustomDrawCheckBoxRadioButtons);
+end;
+
+procedure TDarkStyleDSGNOptionsFrame.NativeStyleChange(Sender: TObject);
+begin
+  TabSurfaceGroup.Enabled:=not AlwaysUseNativeCheckBox.Checked;
 end;
 
 procedure TDarkStyleDSGNOptionsFrame.Setup({%H-}ADialog: TAbstractOptionsEditorDialog);
 var
   i:TAppModeOpt;
+  Style:TButtonIndicatorStyle;
+  CheckMark:TMetaDarkStyleCheckMark;
+  PopupBorder:TPopupMenuBorderSetting;
+  Border:TDarkControlBorderStyle;
+  TabSurface:TTabSurfaceStyle;
   itr:TSchemes.TIterator;
 begin
-  PAMComboBox.Items.Clear;
+  {$IFNDEF LCLWin32}
+  LightFormDesignerCheckBox.Enabled:=False;
+  {$ENDIF}
+  AppAppearanceGroup.Items.Clear;
   for i:=low(AppModeOptStr) to high(AppModeOptStr) do
-    PAMComboBox.Items.Add(AppModeOptLocalizedStr[i]);
+    AppAppearanceGroup.Items.Add(AppModeOptLocalizedStr[i]);
+  ButtonIndicatorGroup.Items.Clear;
+  for Style:=Low(TButtonIndicatorStyle) to High(TButtonIndicatorStyle) do
+    ButtonIndicatorGroup.Items.Add(ButtonIndicatorStyleNames[Style]);
+  CheckMarkGroup.Items.Clear;
+  for CheckMark:=Low(TMetaDarkStyleCheckMark) to High(TMetaDarkStyleCheckMark) do
+    CheckMarkGroup.Items.Add(CheckMarkNames[CheckMark]);
+  PopupMenuBorderGroup.Items.Clear;
+  for PopupBorder:=Low(TPopupMenuBorderSetting) to High(TPopupMenuBorderSetting) do
+    PopupMenuBorderGroup.Items.Add(PopupMenuBorderSettingNames[PopupBorder]);
+  ControlBorderGroup.Items.Clear;
+  for Border:=Low(TDarkControlBorderStyle) to High(TDarkControlBorderStyle) do
+    ControlBorderGroup.Items.Add(ControlBorderStyleNames[Border]);
+  TabSurfaceGroup.Items.Clear;
+  for TabSurface:=Low(TTabSurfaceStyle) to High(TTabSurfaceStyle) do
+    TabSurfaceGroup.Items.Add(TabSurfaceStyleNames[TabSurface]);
   CSComboBox.Items.Clear;
   CSComboBox.Items.Add('Dark');
-  CSComboBox.Items.Add('White');
   if Schemes<>nil then begin
     itr:=Schemes.Min;
     if itr<>nil then repeat
@@ -75,29 +117,43 @@ end;
 
 procedure TDarkStyleDSGNOptionsFrame.WriteSettings({%H-}AOptions: TAbstractIDEOptions);
 begin
-  MetaDarkStyleDSGNOpt.AppMode:=TAppModeOpt(PAMComboBox.ItemIndex);
-  MetaDarkStyleDSGNOpt.ColorScheme:=CSComboBox.Items[CSComboBox.ItemIndex];
+  if AppAppearanceGroup.ItemIndex >= 0 then
+    MetaDarkStyleDSGNOpt.AppMode:=TAppModeOpt(AppAppearanceGroup.ItemIndex);
+  if CSComboBox.ItemIndex >= 0 then
+    MetaDarkStyleDSGNOpt.ColorScheme:=CSComboBox.Items[CSComboBox.ItemIndex];
+  if ButtonIndicatorGroup.ItemIndex >= 0 then
+    MetaDarkStyleDSGNOpt.ButtonIndicatorStyle:=TButtonIndicatorStyle(ButtonIndicatorGroup.ItemIndex);
+  if CheckMarkGroup.ItemIndex >= 0 then
+    MetaDarkStyleDSGNOpt.CheckMark:=TMetaDarkStyleCheckMark(CheckMarkGroup.ItemIndex);
+  if PopupMenuBorderGroup.ItemIndex >= 0 then
+    MetaDarkStyleDSGNOpt.PopupMenuBorderSetting:=TPopupMenuBorderSetting(PopupMenuBorderGroup.ItemIndex);
+  if ControlBorderGroup.ItemIndex >= 0 then
+    MetaDarkStyleDSGNOpt.ControlBorderStyle:=TDarkControlBorderStyle(ControlBorderGroup.ItemIndex);
+  MetaDarkStyleDSGNOpt.ControlBorders:=BorderSettings.Styles;
+  if TabSurfaceGroup.ItemIndex >= 0 then
+    MetaDarkStyleDSGNOpt.TabSurfaceStyle:=TTabSurfaceStyle(TabSurfaceGroup.ItemIndex);
+  MetaDarkStyleDSGNOpt.AlwaysUseNative:=AlwaysUseNativeCheckBox.Checked;
+  MetaDarkStyleDSGNOpt.LightFormDesigner:=LightFormDesignerCheckBox.Checked;
   if MetaDarkStyleDSGNOpt.Modified then
     MetaDarkStyleDSGNOpt.SaveSafe;
 end;
 
 procedure TDarkStyleDSGNOptionsFrame.RestoreSettings({%H-}AOptions: TAbstractIDEOptions);
-var
-  itr:TSchemes.TIterator;
-  i:integer;
 begin
-  PAMComboBox.ItemIndex:=ord(MetaDarkStyleDSGNOpt.AppMode);
-  SchemeToComboSet('Dark',CSComboBox,0);
-  SchemeToComboSet('White',CSComboBox,1);
-  if Schemes<>nil then begin
-    itr:=Schemes.Min;
-    i:=2;
-    if itr<>nil then repeat
-      SchemeToComboSet(itr.Data.Value.Name,CSComboBox,i);
-      inc(i);
-    until not itr.Next;
-    itr.free;
-  end;
+  AppAppearanceGroup.ItemIndex:=ord(MetaDarkStyleDSGNOpt.AppMode);
+  ButtonIndicatorGroup.ItemIndex:=Ord(MetaDarkStyleDSGNOpt.ButtonIndicatorStyle);
+  CheckMarkGroup.ItemIndex:=Ord(MetaDarkStyleDSGNOpt.CheckMark);
+  PopupMenuBorderGroup.ItemIndex:=Ord(MetaDarkStyleDSGNOpt.PopupMenuBorderSetting);
+  ControlBorderGroup.ItemIndex:=Ord(MetaDarkStyleDSGNOpt.ControlBorderStyle);
+  BorderSettings.Styles:=MetaDarkStyleDSGNOpt.ControlBorders;
+  TabSurfaceGroup.ItemIndex:=Ord(MetaDarkStyleDSGNOpt.TabSurfaceStyle);
+  AlwaysUseNativeCheckBox.Checked:=MetaDarkStyleDSGNOpt.AlwaysUseNative;
+  LightFormDesignerCheckBox.Checked:=MetaDarkStyleDSGNOpt.LightFormDesigner;
+  CSComboBox.ItemIndex:=CSComboBox.Items.IndexOf(MetaDarkStyleDSGNOpt.ColorScheme);
+  if CSComboBox.ItemIndex < 0 then
+    CSComboBox.ItemIndex:=0;
+  IndicatorStyleChange(nil);
+  NativeStyleChange(nil);
 end;
 
 class function TDarkStyleDSGNOptionsFrame.SupportedOptionsClass: TAbstractIDEOptionsClass;

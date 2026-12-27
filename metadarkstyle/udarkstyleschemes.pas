@@ -3,6 +3,7 @@
 }
 
 unit uDarkStyleSchemes;
+{$mode objfpc}{$H+}
 
 interface
 
@@ -144,7 +145,7 @@ begin
   DefaultDark.SysColor[COLOR_MENUTEXT]:=                 RGBToColor(245, 245, 245);
   DefaultDark.SysColor[COLOR_WINDOWTEXT]:=               RGBToColor(245, 245, 245);
   DefaultDark.SysColor[COLOR_CAPTIONTEXT]:=              RGBToColor(245, 245, 245);
-  DefaultDark.SysColor[COLOR_ACTIVEBORDER] :=            RGBToColor(53, 53, 53);
+  DefaultDark.SysColor[COLOR_ACTIVEBORDER] :=            RGBToColor(120, 120, 120);
   DefaultDark.SysColor[COLOR_INACTIVEBORDER]:=           RGBToColor(53, 53, 53);
   DefaultDark.SysColor[COLOR_APPWORKSPACE]:=             RGBToColor(53, 53, 53);
   DefaultDark.SysColor[COLOR_HIGHLIGHT]:=                RGBToColor(42, 130, 218);
@@ -157,8 +158,8 @@ begin
   DefaultDark.SysColor[COLOR_BTNHIGHLIGHT]:=             RGBToColor(66, 66, 66);
   DefaultDark.SysColor[COLOR_3DDKSHADOW]:=               RGBToColor(20, 20, 20);
   DefaultDark.SysColor[COLOR_3DLIGHT]:=                  RGBToColor(40, 40, 40);
-  DefaultDark.SysColor[COLOR_INFOTEXT]:=                 RGBToColor(53, 53, 53);
-  DefaultDark.SysColor[COLOR_INFOBK]:=                   RGBToColor(245, 245, 245);
+  DefaultDark.SysColor[COLOR_INFOTEXT]:=                 RGBToColor(245, 245, 245);
+  DefaultDark.SysColor[COLOR_INFOBK]:=                   RGBToColor(53, 53, 53);
   DefaultDark.SysColor[COLOR_HOTLIGHT]:=                 RGBToColor(66, 66, 66);
   DefaultDark.SysColor[COLOR_GRADIENTACTIVECAPTION]:=    GetSysColor(COLOR_GRADIENTACTIVECAPTION);
   DefaultDark.SysColor[COLOR_GRADIENTINACTIVECAPTION]:=  GetSysColor(COLOR_GRADIENTINACTIVECAPTION);
@@ -169,9 +170,14 @@ begin
   DefaultDark.DrawControl.TreeViewDisableHideSelection:= False;
   DefaultDark.DrawControl.TreeViewExpandSignOverride:=   False;
   DefaultDark.DrawControl.TreeViewExpandSignValue:=      tvestTheme;
+  DefaultDark.DrawControl.BorderStyleOverride:=          True;
   DefaultDark.DrawControl.CustomDrawPushButtons:=        False;
   DefaultDark.DrawControl.CustomDrawComboBoxs:=          False;
   DefaultDark.DrawControl.CustomDrawTreeViews:=          False;
+  DefaultDark.DrawControl.CustomDrawCheckBoxRadioButtons:=False;
+  DefaultDark.DrawControl.BoldCheckBoxMark:=False;
+  DefaultDark.DrawControl.PopupMenuBorderStyle:=pmbsPalette;
+  DefaultDark.DrawControl.ControlBorderStyle:=cbrsDefault;
 
   DefaultWhite.SysColor[COLOR_SCROLLBAR]:=               GetSysColor(COLOR_SCROLLBAR);
   DefaultWhite.SysColor[COLOR_BACKGROUND]:=              GetSysColor(COLOR_BACKGROUND);
@@ -203,14 +209,17 @@ begin
   DefaultWhite.SysColor[COLOR_GRADIENTINACTIVECAPTION]:= GetSysColor(COLOR_GRADIENTINACTIVECAPTION);
   DefaultWhite.SysColor[COLOR_MENUHILIGHT]:=             GetSysColor(COLOR_MENUHILIGHT);
   DefaultWhite.SysColor[COLOR_MENUBAR]:=                 GetSysColor(COLOR_MENUBAR);
-  DefaultWhite.SysColor[COLOR_FORM]:=                    GetSysColor(COLOR_FORM);
+  DefaultWhite.SysColor[COLOR_FORM]:=                    DefaultWhite.SysColor[COLOR_BTNFACE];
   DefaultWhite.DrawControl.CustomDrawScrollbars:=        True;
   DefaultWhite.DrawControl.TreeViewDisableHideSelection:=False;
   DefaultWhite.DrawControl.TreeViewExpandSignOverride:=  False;
   DefaultWhite.DrawControl.TreeViewExpandSignValue:=     tvestTheme;
+  DefaultWhite.DrawControl.BorderStyleOverride:=         False;
   DefaultWhite.DrawControl.CustomDrawPushButtons:=       True;
   DefaultWhite.DrawControl.CustomDrawComboBoxs:=         True;
   DefaultWhite.DrawControl.CustomDrawTreeViews:=         True;
+  DefaultWhite.DrawControl.PopupMenuBorderStyle:=pmbsPalette;
+  DefaultWhite.DrawControl.ControlBorderStyle:=cbrsDefault;
 end;
 
 initialization

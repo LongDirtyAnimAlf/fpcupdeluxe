@@ -3,6 +3,7 @@
 }
 
 unit uMetaDarkStyle;
+{$mode objfpc}{$H+}
 
 interface
 
@@ -19,18 +20,43 @@ uses
 {$ENDIF}
 
 {$IFDEF WINDOWS}
-procedure ApplyMetaDarkStyle(const CS:TDSColors);
+procedure ApplyMetaDarkStyle(const CS:TDSColors); overload;
+procedure ApplyMetaDarkStyle(const CS:TDSColors; Mode:TPreferredAppMode); overload;
+procedure ApplyMetaDarkStyle(const CS:TDSColors; Mode:TPreferredAppMode;
+  AlwaysUseNative: Boolean; LightFormDesigner: Boolean = False); overload;
 {$ENDIF}
 procedure MetaDarkFormChanged(Form: TObject);
 
 implementation
 
 {$IFDEF WINDOWS}
+var
+  StyleInitialized: Boolean;
+
 procedure ApplyMetaDarkStyle(const CS:TDSColors);
 begin
+  ApplyMetaDarkStyle(CS, PreferredAppMode);
+end;
+
+procedure ApplyMetaDarkStyle(const CS:TDSColors; Mode:TPreferredAppMode);
+begin
+  ApplyMetaDarkStyle(CS, Mode, False, False);
+end;
+
+procedure ApplyMetaDarkStyle(const CS:TDSColors; Mode:TPreferredAppMode;
+  AlwaysUseNative: Boolean; LightFormDesigner: Boolean);
+begin
+  if StyleInitialized then Exit;
+  StyleInitialized:=True;
+  PreferredAppMode:=Mode;
   InitDarkMode;
-  Initialize(CS);
+  {$IF DEFINED(LCLWin32)}
+  Initialize(CS, AlwaysUseNative, LightFormDesigner);
   ApplyDarkStyle;
+  {$ELSEIF DEFINED(LCLQt5) OR DEFINED(LCLQt6)}
+  if not AlwaysUseNative then
+    uDarkStyle.ApplyDarkStyle(CS);
+  {$ENDIF}
 end;
 {$ENDIF}
 

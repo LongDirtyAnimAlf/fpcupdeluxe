@@ -18,6 +18,9 @@ procedure Register;
 
 implementation
 
+uses
+  MetaDarkStylePropertyEditors;
+
 function AppModeOpt2PreferredAppMode(am:TAppModeOpt):TPreferredAppMode;
 begin
   case am of
@@ -28,6 +31,10 @@ begin
 end;
 
 procedure SetDarkStyle;
+{$IF DEFINED(MSWINDOWS)}
+var
+  Scheme:TDSColors;
+{$ENDIF}
 begin
  {$IF DEFINED(MSWINDOWS)}
   LoadLResources;
@@ -36,12 +43,20 @@ begin
   MetaDarkStyleDSGNOpt:=TMetaDarkStyleDSGNOptions.Create;
   MetaDarkStyleDSGNOpt.LoadSafe;
   PreferredAppMode:=AppModeOpt2PreferredAppMode(MetaDarkStyleDSGNOpt.AppMode);
-  ApplyMetaDarkStyle(GetScheme(MetaDarkStyleDSGNOpt.ColorScheme));
+  Scheme:=GetScheme(MetaDarkStyleDSGNOpt.ColorScheme);
+  with MetaDarkStyleDSGNOpt do
+  begin
+    ApplyStyleOverrides(Scheme, ButtonIndicatorStyle, CheckMark, ControlBorderStyle,
+      PopupMenuBorderSetting, TabSurfaceStyle);
+    ApplyControlBorderOverrides(Scheme, ControlBorders);
+    ApplyMetaDarkStyle(Scheme, PreferredAppMode, AlwaysUseNative, LightFormDesigner);
+  end;
  {$ENDIF}
 end;
 
 procedure Register;
 begin
+  MetaDarkStylePropertyEditors.Register;
   MetaDarkStyleOptionsID:=RegisterIDEOptionsEditor(GroupEnvironment,
                                                    TDarkStyleDSGNOptionsFrame,
                                                    MetaDarkStyleOptionsID)^.Index;
